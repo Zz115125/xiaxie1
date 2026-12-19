@@ -1,0 +1,16 @@
+<aside class="sidebar">
+  <div class="brand">🥭 暇写<small>写作家的工作台</small></div>
+  <button class="hamburger" onclick="event.stopPropagation()" aria-label="打开菜单">☰</button>
+  <nav class="nav" aria-label="主导航">
+    <a href="/workbench" data-page="workbench">🏠 工作台</a>
+    <a href="/library" data-page="library">📚 作品库</a>
+    <a href="/editor" data-page="editor">✍️ 写作</a>
+    <a href="/outline" data-page="outline">🧩 大纲设定</a>
+    <a href="/stats" data-page="stats">📊 写作统计</a>
+    <a href="/trash" data-page="trash">🗑️ 回收站</a>
+  </nav>
+  <div class="foot">
+    <button id="darkToggle" class="btn ghost small" style="width:100%;">🌙 夜间模式</button>
+    <button class="btn ghost small" style="width:100%; margin-top:8px;" onclick="logout()">退出登录</button>
+  </div>
+</aside>

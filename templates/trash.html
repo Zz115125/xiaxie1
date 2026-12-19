@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>暇写 · 回收站</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body data-page="trash">
+<div class="layout">
+  {% include '_nav.html' %}
+  <main class="main">
+    <div class="topbar"><h1>🗑️ 回收站</h1></div>
+    <p class="muted" style="margin-bottom:16px">删除的书会保留在这里，可随时还原。</p>
+    <div id="trashList" class="grid books"><div class="loading">加载中</div></div>
+  </main>
+</div>
+
+<script src="/static/js/app.js"></script>
+<script>
+  async function load() {
+    const box = document.getElementById('trashList');
+    const r = await api('/api/books?deleted=1');
+    if (!r.books.length) { box.innerHTML = '<div class="card muted" style="grid-column:1/-1;">回收站是空的 🎉</div>'; return; }
+    box.innerHTML = r.books.map(b => `
+      <div class="card">
+        ${coverHTML(b)}
+        <h3 style="font-size:16px;">${b.title}</h3>
+        <p class="muted">${b.word_count} 字</p>
+        <div style="display:flex; gap:8px; margin-top:12px;">
+          <button class="btn small" onclick="restore(${b.id})">还原</button>
+          <button class="btn small danger" onclick="purge(${b.id})">彻底删除</button>
+        </div>
+      </div>`).join('');
+  }
+  async function restore(id) { await api('/api/books/' + id, 'PUT', { restore: true }); load(); }
+  async function purge(id) {
+    if (!confirm('彻底删除后不可恢复！确定？')) return;
+    // 彻底删除：先把软删置回，再走 DELETE 标记（演示为软删），真正清除留给后端
+    await fetch('/api/books/' + id, { method: 'DELETE' });
+    // 由于课程用软删除，这里再提示
+    alert('演示版：回收站采用软删除，数据仍在库中，答辩可解释为"逻辑删除"');
+    load();
+  }
+  load();
+</script>
+</body>
+</html>

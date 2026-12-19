@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>暇写 · 工作台</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body data-page="workbench">
+<div class="layout">
+  {% include '_nav.html' %}
+  <main class="main">
+    <div class="topbar">
+      <h1>你好，{{ user.username }} ✍️</h1>
+    </div>
+
+    <section class="card" style="margin-bottom:20px;">
+      <h2 style="font-size:18px;">今日目标</h2>
+      <p class="muted">目标 {{ user.daily_goal }} 字 · 已写 <b id="todayWords">0</b> 字</p>
+      <div class="progress"><i id="todayBar" style="width:0%"></i></div>
+    </section>
+
+    <section>
+      <h2 style="font-size:18px; margin-bottom:12px;">最近在写</h2>
+      <div id="recentBooks" class="grid books">
+        <div class="loading">加载中</div>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="/static/js/app.js"></script>
+<script>
+  (async () => {
+    const st = await api('/api/stats/daily');
+    if (st.ok) {
+      document.getElementById('todayWords').textContent = st.today_words;
+      document.getElementById('todayBar').style.width = Math.min(100, st.today_words / st.goal * 100) + '%';
+    }
+    const r = await api('/api/books');
+    const box = document.getElementById('recentBooks');
+    if (!r.ok || !r.books.length) {
+      box.innerHTML = '<div class="card muted">还没有书，去 <a href="/library" style="color:#E8930C;">作品库</a> 创建第一本吧 🥭</div>';
+      return;
+    }
+    box.innerHTML = r.books.slice(0, 6).map(b => `
+      <a class="card" href="/editor?book=${b.id}">
+        ${coverHTML(b)}
+        <h3 style="font-size:16px;">${b.title}</h3>
+        <p class="muted">${b.word_count} 字 · <span class="badge">${b.status}</span></p>
+      </a>`).join('');
+  })();
+</script>
+</body>
+</html>

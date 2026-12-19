@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>暇写 · 登录</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body data-page="login" style="display:flex; align-items:center; justify-content:center; min-height:100vh;">
+  <main style="width:360px; max-width:92vw;">
+    <div style="text-align:center; margin-bottom:24px;">
+      <div style="font-size:44px;">🥭</div>
+      <h1 style="color:#E8930C;">暇写</h1>
+      <p class="muted">闲暇之余，写点东西</p>
+    </div>
+    <div class="card">
+      <div class="tabs" style="justify-content:center;">
+        <button id="tabLogin" class="active" onclick="showTab('login')">登录</button>
+        <button id="tabReg" onclick="showTab('reg')">注册</button>
+      </div>
+
+      <!-- 登录表单 -->
+      <form id="loginForm" novalidate>
+        <div class="form-group">
+          <label for="loginPhone">手机号</label>
+          <input id="loginPhone" type="tel" placeholder="11位手机号">
+          <div class="error-msg" id="loginPhoneErr"></div>
+        </div>
+        <div class="form-group">
+          <label for="loginPwd">密码</label>
+          <input id="loginPwd" type="password" placeholder="密码">
+          <div class="error-msg" id="loginPwdErr"></div>
+        </div>
+        <button class="btn" style="width:100%;" type="submit">登 录</button>
+        <div class="error-msg" id="loginErr" style="text-align:center;"></div>
+      </form>
+
+      <!-- 注册表单 -->
+      <form id="regForm" novalidate style="display:none;">
+        <div class="form-group">
+          <label for="regName">笔名</label>
+          <input id="regName" type="text" placeholder="给自己起个笔名">
+          <div class="error-msg" id="regNameErr"></div>
+        </div>
+        <div class="form-group">
+          <label for="regPhone">手机号</label>
+          <input id="regPhone" type="tel" placeholder="11位手机号，用于登录">
+          <div class="error-msg" id="regPhoneErr"></div>
+        </div>
+        <div class="form-group">
+          <label for="regPwd">密码</label>
+          <input id="regPwd" type="password" placeholder="至少6位">
+          <div class="error-msg" id="regPwdErr"></div>
+        </div>
+        <button class="btn" style="width:100%;" type="submit">注 册</button>
+        <div class="error-msg" id="regErr" style="text-align:center;"></div>
+      </form>
+    </div>
+    <p class="muted" style="text-align:center; margin-top:16px;">测试账号：13800000000 / 123456</p>
+  </main>
+
+  <script src="/static/js/app.js"></script>
+  <script>
+    function showTab(t) {
+      document.getElementById('loginForm').style.display = t === 'login' ? 'block' : 'none';
+      document.getElementById('regForm').style.display = t === 'reg' ? 'block' : 'none';
+      document.getElementById('tabLogin').classList.toggle('active', t === 'login');
+      document.getElementById('tabReg').classList.toggle('active', t === 'reg');
+    }
+
+    /* JS 表单校验：手机号 11 位、必填 */
+    function validPhone(p) { return /^1\d{10}$/.test(p); }
+
+    document.getElementById('loginForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const phone = document.getElementById('loginPhone').value.trim();
+      const pwd = document.getElementById('loginPwd').value;
+      document.getElementById('loginPhoneErr').textContent = '';
+      document.getElementById('loginPwdErr').textContent = '';
+      let ok = true;
+      if (!validPhone(phone)) { document.getElementById('loginPhoneErr').textContent = '请输入正确的11位手机号'; ok = false; }
+      if (!pwd) { document.getElementById('loginPwdErr').textContent = '请输入密码'; ok = false; }
+      if (!ok) return;
+      const r = await api('/api/login', 'POST', { phone, password: pwd });
+      if (r.ok) location.href = '/workbench';
+      else document.getElementById('loginErr').textContent = r.msg;
+    });
+
+    document.getElementById('regForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const name = document.getElementById('regName').value.trim();
+      const phone = document.getElementById('regPhone').value.trim();
+      const pwd = document.getElementById('regPwd').value;
+      document.querySelectorAll('#regForm .error-msg').forEach(el => el.textContent = '');
+      let ok = true;
+      if (!name) { document.getElementById('regNameErr').textContent = '请输入笔名'; ok = false; }
+      if (!validPhone(phone)) { document.getElementById('regPhoneErr').textContent = '手机号须11位且以1开头'; ok = false; }
+      if (pwd.length < 6) { document.getElementById('regPwdErr').textContent = '密码至少6位'; ok = false; }
+      if (!ok) return;
+      const r = await api('/api/register', 'POST', { username: name, phone, password: pwd });
+      if (r.ok) { showTab('login'); document.getElementById('loginPhone').value = phone; }
+      else document.getElementById('regErr').textContent = r.msg;
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>暇写 · 作品库</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body data-page="library">
+<div class="layout">
+  {% include '_nav.html' %}
+  <main class="main">
+    <div class="topbar">
+      <h1>📚 作品库</h1>
+      <button class="btn" onclick="openNew()">+ 新建书籍</button>
+    </div>
+
+    <!-- 搜索 + 筛选 -->
+    <div class="card" style="display:flex; gap:12px; margin-bottom:20px; flex-wrap:wrap; align-items:center;">
+      <label for="searchInput" class="muted">搜索</label>
+      <input id="searchInput" type="search" placeholder="按书名搜索…" style="flex:1; min-width:160px; padding:8px 12px; border:1px solid var(--border); border-radius:10px; background:var(--bg); color:var(--text);">
+      <label for="statusFilter" class="muted">状态</label>
+      <select id="statusFilter" style="padding:8px 12px; border-radius:10px; background:var(--bg); color:var(--text);">
+        <option value="">全部</option>
+        <option value="连载">连载</option>
+        <option value="完结">完结</option>
+      </select>
+    </div>
+
+    <div id="bookList" class="grid books"><div class="loading">加载中</div></div>
+
+    <!-- 新建书籍弹窗 -->
+    <div id="newModal" class="card" style="display:none; position:fixed; inset:0; margin:auto; width:380px; height:fit-content; z-index:20; box-shadow:0 0 0 2000px rgba(0,0,0,.3);">
+      <h3 style="margin-bottom:14px;">新建书籍</h3>
+      <form id="newForm" novalidate>
+        <div class="form-group">
+          <label for="newTitle">书名</label>
+          <input id="newTitle" type="text" placeholder="给书起个名字">
+          <div class="error-msg" id="newTitleErr"></div>
+        </div>
+        <div class="form-group">
+          <label for="newIntro">简介</label>
+          <textarea id="newIntro" rows="2" placeholder="一句话简介"></textarea>
+        </div>
+        <div class="form-group">
+          <label for="newGenre">类型</label>
+          <select id="newGenre">
+            <option>玄幻</option><option>都市</option><option>科幻</option>
+            <option>悬疑</option><option>言情</option><option>历史</option><option>未分类</option>
+          </select>
+        </div>
+        <div style="display:flex; gap:10px; justify-content:flex-end;">
+          <button type="button" class="btn ghost" onclick="closeNew()">取消</button>
+          <button class="btn" type="submit">创建</button>
+        </div>
+      </form>
+    </div>
+  </main>
+</div>
+<script src="/static/js/app.js"></script>
+<script>
+  let ALL = [];
+  async function loadBooks() {
+    const box = document.getElementById('bookList');
+    box.innerHTML = '<div class="loading">加载中</div>';
+    try {
+      const r = await api('/api/books');
+      if (!r.ok) throw new Error(r.msg);
+      ALL = r.books;
+      render();
+    } catch (e) {
+      box.innerHTML = '<div class="card" style="grid-column:1/-1; text-align:center;">加载失败：' + e.message +
+        ' <button class="btn small" onclick="loadBooks()">点我重试</button></div>';
+    }
+  }
+  function render() {
+    const kw = document.getElementById('searchInput').value.trim();
+    const st = document.getElementById('statusFilter').value;
+    const list = ALL.filter(b =>
+      (!kw || b.title.includes(kw)) && (!st || b.status === st));
+    const box = document.getElementById('bookList');
+    if (!list.length) { box.innerHTML = '<div class="card muted" style="grid-column:1/-1;">没有匹配的书</div>'; return; }
+    box.innerHTML = list.map(b => `
+      <div class="card">
+        ${coverHTML(b)}
+        <div style="display:flex; justify-content:space-between; align-items:start;">
+          <h3 style="font-size:16px;">${b.title}</h3>
+          <span style="cursor:pointer;" onclick="toggleFav(${b.id}, ${!b.is_fav})" title="收藏">${b.is_fav ? '⭐' : '☆'}</span>
+        </div>
+        <p class="muted" style="margin:6px 0;">${b.intro || '暂无简介'}</p>
+        <p class="muted">${b.word_count} 字 · <span class="badge ${b.status==='完结'?'done':''}">${b.status}</span></p>
+        <div style="display:flex; gap:8px; margin-top:12px;">
+          <a class="btn small" href="/editor?book=${b.id}">写作</a>
+          <a class="btn small ghost" href="/outline?book=${b.id}">设定</a>
+          <button class="btn small danger" onclick="delBook(${b.id})">删除</button>
+        </div>
+      </div>`).join('');
+  }
+  async function toggleFav(id, fav) { await api('/api/books/' + id, 'PUT', { is_fav: fav }); loadBooks(); }
+  async function delBook(id) {
+    if (!confirm('删除后进入回收站，可还原。确定？')) return;
+    await api('/api/books/' + id, 'DELETE');
+    loadBooks();
+  }
+  function openNew() { document.getElementById('newModal').style.display = 'block'; }
+  function closeNew() { document.getElementById('newModal').style.display = 'none'; }
+
+  document.getElementById('newForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const title = document.getElementById('newTitle').value.trim();
+    if (!title) { document.getElementById('newTitleErr').textContent = '书名不能为空'; return; }
+    await api('/api/books', 'POST', {
+      title, intro: document.getElementById('newIntro').value,
+      genre: document.getElementById('newGenre').value
+    });
+    closeNew(); document.getElementById('newForm').reset(); loadBooks();
+  });
+  document.getElementById('searchInput').addEventListener('input', render);
+  document.getElementById('statusFilter').addEventListener('change', render);
+  loadBooks();
+</script>
+</body>
+</html>
