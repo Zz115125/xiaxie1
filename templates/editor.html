@@ -73,10 +73,11 @@
         <div class="muted" style="padding:4px;">📖 ${v.name}</div>
         ${v.chapters.map(c => `<div class="item ${c.id===curCid?'active':''}" onclick="openChapter(${c.id})">${c.title}</div>`).join('') || '<div class="item muted" style="cursor:default;">（暂无章节）</div>'}
       </div>`).join('') || '<div class="muted">暂无章节</div>';
-    // 自动打开第一章
-    const first = tree.flatMap(v => v.chapters)[0];
-    if (first) openChapter(first.id);
-    else curCid = null;
+    // 自动打开第一章（仅当当前没有正在编辑的章节时）
+    if (!curCid) {
+      const first = tree.flatMap(v => v.chapters)[0];
+      if (first) openChapter(first.id);
+    }
   }
 
   async function openChapter(cid) {
@@ -99,20 +100,30 @@
   });
   document.getElementById('chapterTitle').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => saveNow(false), 3000); });
 
+  let saving = false;  // 防止重复点击/自动保存与手动保存并发冲突
   async function saveNow(manual) {
     if (!curCid) { if (manual) alert('请先选择或新建章节'); return; }
-    const title = document.getElementById('chapterTitle').value;
+    if (saving) return;
+    saving = true;
+    const title = document.getElementById('chapterTitle').value.trim();
     const content = document.getElementById('content').value;
     localStorage.setItem('draft_' + curCid, content);  // 先存本地兜底
     document.getElementById('autoTip').textContent = '保存中…';
-    const r = await api('/api/chapters/' + curCid, 'PUT', { title, content });
-    if (r.ok) {
-      localStorage.removeItem('draft_' + curCid);        // 成功则清本地草稿
-      const now = new Date().toTimeString().slice(0, 5);
-      document.getElementById('autoTip').textContent = '已保存 ' + now;
-      document.getElementById('wc').textContent = r.word_count;
-    } else {
+    try {
+      const r = await api('/api/chapters/' + curCid, 'PUT', { title, content });
+      if (r.ok) {
+        localStorage.removeItem('draft_' + curCid);        // 成功则清本地草稿
+        const now = new Date().toTimeString().slice(0, 5);
+        document.getElementById('autoTip').textContent = '已保存 ' + now;
+        document.getElementById('wc').textContent = r.word_count;
+        loadTree();  // 保存成功后刷新章节列表（标题可能改过）
+      } else {
+        document.getElementById('autoTip').textContent = '保存失败，已存本地';
+      }
+    } catch (e) {
       document.getElementById('autoTip').textContent = '保存失败，已存本地';
+    } finally {
+      saving = false;
     }
   }
 
