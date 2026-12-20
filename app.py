@@ -152,7 +152,7 @@ def api_books():
         b = Book(user_id=uid, title=d.get('title', '未命名的书').strip() or '未命名的书',
                  intro=d.get('intro', ''), genre=d.get('genre', '未分类'),
                  status=d.get('status', '连载'),
-                 cover_color=MANGO_COLORS[Book.query.filter_by(user_id=uid).count() % len(MANGO_COLORS)])
+                 cover_color=MANGO_COLORS[0])  # 固定用第一个芒果色，不轮询
         db.session.add(b)
         db.session.flush()
         v = Volume(book_id=b.id, name="第一卷")
@@ -178,8 +178,11 @@ def api_book_detail(bid):
                 setattr(b, k, d[k])
         if 'is_fav' in d:
             b.is_fav = bool(d['is_fav'])
-        if 'restore' in d:      # 回收站还原
+        if 'restore' in d:      # 回收站还原：书和所属章节一起恢复
             b.deleted = False
+            for v in b.volumes:
+                for c in v.chapters:
+                    c.deleted = False
         db.session.commit()
         return jsonify({"ok": True, "book": b.to_dict()})
     # DELETE
@@ -239,7 +242,8 @@ def api_chapter_detail(cid):
     if request.method == 'GET':
         return jsonify({"ok": True, "chapter": c.to_dict(with_content=True)})
     if request.method == 'DELETE':
-        if 'restore' in request.get_json(force=True, silent=True or {}) or request.args.get('restore'):
+        d = request.get_json(silent=True) or {}
+        if d.get('restore') or request.args.get('restore'):
             c.deleted = False
         else:
             c.deleted = True
