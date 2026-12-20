@@ -36,6 +36,12 @@ async function logout() {
   location.href = '/login';
 }
 
+/* 统一转义用户输入，防XSS */
+function esc(s) {
+  if (s == null) return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
 /* 生成芒果封面 HTML */
 function coverHTML(book) {
   const first = (book.title || '暇').trim().charAt(0);
