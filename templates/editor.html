@@ -56,7 +56,7 @@
     const r = await api('/api/books');
     books = r.books || [];
     const sel = document.getElementById('bookSelect');
-    sel.innerHTML = books.map(b => `<option value="${b.id}">${b.title}</option>`).join('');
+    sel.innerHTML = books.map(b => `<option value="${b.id}">${esc(b.title)}</option>`).join('');
     const preset = new URLSearchParams(location.search).get('book');
     if (preset && books.some(b => b.id == preset)) sel.value = preset;
     await loadTree();
@@ -77,7 +77,7 @@
     box.innerHTML = tree.map(v =>
       `<div style="margin-top:6px;">
         <div class="muted" style="padding:4px;">📖 ${v.name}</div>
-        ${v.chapters.map(c => `<div class="item ${c.id===curCid?'active':''}" onclick="openChapter(${c.id})">${c.title}</div>`).join('') || '<div class="item muted" style="cursor:default;">（暂无章节）</div>'}
+        ${v.chapters.map(c => `<div class="item ${c.id===curCid?'active':''}" onclick="openChapter(${c.id})">${esc(c.title)}</div>`).join('') || '<div class="item muted" style="cursor:default;">（暂无章节）</div>'}
       </div>`).join('') || '<div class="muted">暂无章节</div>';
   }
 

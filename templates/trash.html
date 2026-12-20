@@ -25,7 +25,7 @@
     box.innerHTML = r.books.map(b => `
       <div class="card">
         ${coverHTML(b)}
-        <h3 style="font-size:16px;">${b.title}</h3>
+        <h3 style="font-size:16px;">${esc(b.title)}</h3>
         <p class="muted">${b.word_count} 字</p>
         <div style="display:flex; gap:8px; margin-top:12px;">
           <button class="btn small" onclick="restore(${b.id})">还原</button>

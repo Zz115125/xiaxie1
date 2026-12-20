@@ -84,10 +84,10 @@
       <div class="card">
         ${coverHTML(b)}
         <div style="display:flex; justify-content:space-between; align-items:start;">
-          <h3 style="font-size:16px;">${b.title}</h3>
+          <h3 style="font-size:16px;">${esc(b.title)}</h3>
           <span style="cursor:pointer;" onclick="toggleFav(${b.id}, ${!b.is_fav})" title="收藏">${b.is_fav ? '⭐' : '☆'}</span>
         </div>
-        <p class="muted" style="margin:6px 0;">${b.intro || '暂无简介'}</p>
+        <p class="muted" style="margin:6px 0;">${esc(b.intro || '暂无简介')}</p>
         <p class="muted">${b.word_count} 字 · <span class="badge ${b.status==='完结'?'done':''}">${b.status}</span></p>
         <div style="display:flex; gap:8px; margin-top:12px;">
           <a class="btn small" href="/editor?book=${b.id}">写作</a>

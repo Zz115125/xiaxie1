@@ -63,7 +63,7 @@
     const r = await api('/api/books');
     books = r.books || [];
     const sel = document.getElementById('bookSelect');
-    sel.innerHTML = books.map(b => `<option value="${b.id}">${b.title}</option>`).join('');
+    sel.innerHTML = books.map(b => `<option value="${b.id}">${esc(b.title)}</option>`).join('');
     const preset = new URLSearchParams(location.search).get('book');
     if (preset && books.some(b => b.id == preset)) sel.value = preset;
     loadChar(); loadPlot();
@@ -86,9 +86,9 @@
     if (!r.characters.length) { box.innerHTML = '<div class="card muted" style="grid-column:1/-1;">还没有人物，点「新建人物」立一张卡</div>'; return; }
     box.innerHTML = r.characters.map(c => `
       <div class="card">
-        <h3 style="font-size:16px;">🧑 ${c.name}</h3>
-        <p class="muted">${c.role||'—'} · ${c.personality||'—'}</p>
-        <p class="muted" style="margin-top:6px;">${c.appearance||''}</p>
+        <h3 style="font-size:16px;">🧑 ${esc(c.name)}</h3>
+        <p class="muted">${esc(c.role||'—')} · ${esc(c.personality||'—')}</p>
+        <p class="muted" style="margin-top:6px;">${esc(c.appearance||'')}</p>
         <div style="margin-top:10px;"><button class="btn small danger" onclick="delChar(${c.id})">删除</button></div>
       </div>`).join('');
   }
@@ -113,7 +113,7 @@
     if (!r.outlines.length) { ul.innerHTML = '<li class="muted">还没有情节，写一条试试</li>'; return; }
     ul.innerHTML = r.outlines.map((o, i) => `
       <li style="padding:10px 4px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; gap:10px;">
-        <span>${i+1}. ${o.content}</span>
+        <span>${i+1}. ${esc(o.content)}</span>
         <button class="btn small ghost" onclick="delPlot(${o.id})">删</button>
       </li>`).join('');
   }

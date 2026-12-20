@@ -45,7 +45,7 @@
     box.innerHTML = r.books.slice(0, 6).map(b => `
       <a class="card" href="/editor?book=${b.id}">
         ${coverHTML(b)}
-        <h3 style="font-size:16px;">${b.title}</h3>
+        <h3 style="font-size:16px;">${esc(b.title)}</h3>
         <p class="muted">${b.word_count} 字 · <span class="badge">${b.status}</span></p>
       </a>`).join('');
   })();
