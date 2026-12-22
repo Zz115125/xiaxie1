@@ -88,16 +88,25 @@
           <span style="cursor:pointer;" onclick="toggleFav(${b.id}, ${!b.is_fav})" title="收藏">${b.is_fav ? '⭐' : '☆'}</span>
         </div>
         <p class="muted" style="margin:6px 0;">${esc(b.intro || '暂无简介')}</p>
-        <p class="muted">${b.word_count} 字 · <span class="badge ${b.status==='完结'?'done':''}">${b.status}</span></p>
+        <p class="muted">${b.word_count} 字 · <span class="badge ${b.status==='完结'?'done':''}">${esc(b.status)}</span> ${b.is_suspended ? '<span class="badge err">已下架</span>' : ''}</p>
+        ${b.is_suspended ? `<p class="notice danger-notice"><b>当前只读</b><br>下架原因：${esc(b.suspend_reason)}</p>` : ''}
         <div style="display:flex; gap:8px; margin-top:12px;">
-          <a class="btn small" href="/editor?book=${b.id}">写作</a>
-          <a class="btn small ghost" href="/outline?book=${b.id}">设定</a>
-          <button class="btn small danger" onclick="delBook(${b.id})">删除</button>
+          <a class="btn small" href="/editor?book=${b.id}">${b.is_suspended ? '只读查看' : '写作'}</a>
+          <a class="btn small ghost" href="/outline?book=${b.id}">${b.is_suspended ? '设定（只读）' : '设定'}</a>
+          <button class="btn small danger" onclick="delBook(${b.id})" ${b.is_suspended ? 'disabled title="已下架作品不能删除"' : ''}>删除</button>
         </div>
       </div>`).join('');
   }
-  async function toggleFav(id, fav) { await api('/api/books/' + id, 'PUT', { is_fav: fav }); loadBooks(); }
+  async function toggleFav(id, fav) {
+    const b = ALL.find(item => item.id === id);
+    if (b && b.is_suspended) { alert('作品已下架，当前只能查看'); return; }
+    const r = await api('/api/books/' + id, 'PUT', { is_fav: fav });
+    if (!r.ok) alert(r.msg || '操作失败');
+    loadBooks();
+  }
   async function delBook(id) {
+    const b = ALL.find(item => item.id === id);
+    if (b && b.is_suspended) { alert('作品已下架，当前不能删除'); return; }
     if (!confirm('删除后进入回收站，可还原。确定？')) return;
     await api('/api/books/' + id, 'DELETE');
     loadBooks();

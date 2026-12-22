@@ -14,6 +14,7 @@
       <h1>✍️ 写作</h1>
       <span class="muted" id="saveTip"></span>
     </div>
+    <div id="suspendNotice" class="notice danger-notice" style="display:none;"></div>
 
     <div class="editor-wrap">
       <!-- 章节树 -->
@@ -21,7 +22,7 @@
         <label for="bookSelect" class="muted">选择书籍</label>
         <select id="bookSelect" style="width:100%; margin:8px 0; padding:6px; border-radius:8px; background:var(--bg); color:var(--text);"></select>
         <div id="chapterList"><div class="loading">加载中</div></div>
-        <button class="btn small" style="width:100%; margin-top:10px;" onclick="addChapter()">+ 新建章节</button>
+        <button class="btn small" id="addChapterBtn" style="width:100%; margin-top:10px;" onclick="addChapter()">+ 新建章节</button>
       </aside>
 
       <!-- 编辑区 -->
@@ -34,7 +35,7 @@
         <textarea id="content" aria-label="章节正文" placeholder="开始码字吧…"></textarea>
         <div style="display:flex; justify-content:space-between; margin-top:12px;">
           <button class="btn ghost small" id="prevBtn">← 上一章</button>
-          <button class="btn small" onclick="saveNow(true)">立即保存</button>
+          <button class="btn small" id="saveBtn" onclick="saveNow(true)">立即保存</button>
           <button class="btn ghost small" id="nextBtn">下一章 →</button>
         </div>
       </section>
@@ -45,6 +46,22 @@
 <script src="/static/js/app.js"></script>
 <script>
   let books = [], tree = [], curCid = null, timer = null;
+
+  function currentBook() {
+    return books.find(b => b.id == document.getElementById('bookSelect').value);
+  }
+
+  function applyBookState() {
+    const b = currentBook();
+    const suspended = !!(b && b.is_suspended);
+    const notice = document.getElementById('suspendNotice');
+    notice.style.display = suspended ? 'block' : 'none';
+    notice.innerHTML = suspended ? '<b>作品已被管理员下架，当前只能阅读。</b><br>下架原因：' + esc(b.suspend_reason) : '';
+    document.getElementById('chapterTitle').readOnly = suspended;
+    document.getElementById('content').readOnly = suspended;
+    document.getElementById('saveBtn').disabled = suspended;
+    document.getElementById('addChapterBtn').disabled = suspended;
+  }
 
   function wordCount(t) {
     const cn = (t.match(/[\u4e00-\u9fff]/g) || []).length;
@@ -59,6 +76,7 @@
     sel.innerHTML = books.map(b => `<option value="${b.id}">${esc(b.title)}</option>`).join('');
     const preset = new URLSearchParams(location.search).get('book');
     if (preset && books.some(b => b.id == preset)) sel.value = preset;
+    applyBookState();
     await loadTree();
     // 首次进入：没有正在编辑的章节时，自动打开第一章
     if (!curCid) {
@@ -76,7 +94,7 @@
     tree = r.tree || [];
     box.innerHTML = tree.map(v =>
       `<div style="margin-top:6px;">
-        <div class="muted" style="padding:4px;">📖 ${v.name}</div>
+        <div class="muted" style="padding:4px;">📖 ${esc(v.name)}</div>
         ${v.chapters.map(c => `<div class="item ${c.id===curCid?'active':''}" onclick="openChapter(${c.id})">${esc(c.title)}</div>`).join('') || '<div class="item muted" style="cursor:default;">（暂无章节）</div>'}
       </div>`).join('') || '<div class="muted">暂无章节</div>';
   }
@@ -105,6 +123,8 @@
   let saving = false;
   async function saveNow(manual) {
     if (!curCid) { if (manual) alert('请先选择或新建章节'); return; }
+    const current = currentBook();
+    if (current && current.is_suspended) { if (manual) alert('作品已下架，当前只能阅读'); return; }
     if (saving) return;
     saving = true;
     const cid = curCid;                  // 快照当前章节 id，await 期间即使切章也存对地方
@@ -119,7 +139,7 @@
         // 仅当仍在同一章节时才更新字数，避免切章后串改界面
         if (curCid === cid) document.getElementById('wc').textContent = r.word_count;
       } else {
-        document.getElementById('autoTip').textContent = '保存失败，可重试';
+        document.getElementById('autoTip').textContent = r.msg || '保存失败，可重试';
       }
     } catch (e) {
       document.getElementById('autoTip').textContent = '保存失败，可重试';
@@ -131,16 +151,19 @@
   async function addChapter() {
     const bid = document.getElementById('bookSelect').value;
     if (!bid) return alert('请先在作品库建书');
+    const current = currentBook();
+    if (current && current.is_suspended) return alert('作品已下架，当前只能阅读');
     const r = await api(`/api/books/${bid}/chapters`, 'POST', { title: '第' + (tree.flatMap(v=>v.chapters).length+1) + '章' });
     if (r.ok && r.chapter) {
       await loadTree();
       openChapter(r.chapter.id);   // 新建后直接打开新章节
-    }
+    } else if (r.msg) alert(r.msg);
   }
 
   async function onBookChange() {
     clearTimeout(timer);
     curCid = null;                    // 切书时清空当前章节
+    applyBookState();
     await loadTree();
     const first = tree.flatMap(v => v.chapters)[0];
     if (first) openChapter(first.id);

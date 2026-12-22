@@ -46,7 +46,8 @@
       <a class="card" href="/editor?book=${b.id}">
         ${coverHTML(b)}
         <h3 style="font-size:16px;">${esc(b.title)}</h3>
-        <p class="muted">${b.word_count} 字 · <span class="badge">${b.status}</span></p>
+        <p class="muted">${b.word_count} 字 · <span class="badge">${esc(b.status)}</span> ${b.is_suspended ? '<span class="badge err">已下架·只读</span>' : ''}</p>
+        ${b.is_suspended ? `<p class="muted">原因：${esc(b.suspend_reason)}</p>` : ''}
       </a>`).join('');
   })();
 </script>

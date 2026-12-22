@@ -82,7 +82,7 @@
       if (!pwd) { document.getElementById('loginPwdErr').textContent = '请输入密码'; ok = false; }
       if (!ok) return;
       const r = await api('/api/login', 'POST', { phone, password: pwd });
-      if (r.ok) location.href = '/workbench';
+      if (r.ok) location.href = r.redirect || '/workbench';
       else document.getElementById('loginErr').textContent = r.msg;
     });
 

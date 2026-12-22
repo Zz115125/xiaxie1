@@ -27,13 +27,19 @@
         ${coverHTML(b)}
         <h3 style="font-size:16px;">${esc(b.title)}</h3>
         <p class="muted">${b.word_count} 字</p>
+        ${b.deleted_by_admin ? '<p class="notice danger-notice">该作品由管理员移入回收站，只能由管理员恢复。</p>' : ''}
         <div style="display:flex; gap:8px; margin-top:12px;">
+          ${b.deleted_by_admin ? '<button class="btn small" disabled>仅管理员可恢复</button>' : `
           <button class="btn small" onclick="restore(${b.id})">还原</button>
-          <button class="btn small danger" onclick="purge(${b.id})">彻底删除</button>
+          <button class="btn small danger" onclick="purge(${b.id})">彻底删除</button>`}
         </div>
       </div>`).join('');
   }
-  async function restore(id) { await api('/api/books/' + id, 'PUT', { restore: true }); load(); }
+  async function restore(id) {
+    const r = await api('/api/books/' + id, 'PUT', { restore: true });
+    if (!r.ok) alert(r.msg || '还原失败');
+    load();
+  }
   async function purge(id) {
     if (!confirm('彻底删除后不可恢复！确定？')) return;
     // 彻底删除：先把软删置回，再走 DELETE 标记（演示为软删），真正清除留给后端

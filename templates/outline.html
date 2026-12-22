@@ -14,6 +14,7 @@
       <h1>🧩 大纲与设定</h1>
       <select id="bookSelect" style="padding:8px 12px; border-radius:10px; background:var(--bg); color:var(--text);"></select>
     </div>
+    <div id="suspendNotice" class="notice danger-notice" style="display:none;"></div>
 
     <div class="tabs" role="tablist">
       <button class="active" data-tab="char" role="tab">👤 人物卡</button>
@@ -22,7 +23,7 @@
 
     <!-- 人物卡 -->
     <section id="tab-char">
-      <button class="btn small" style="margin-bottom:14px;" onclick="openChar()">+ 新建人物</button>
+      <button class="btn small" id="addCharBtn" style="margin-bottom:14px;" onclick="openChar()">+ 新建人物</button>
       <div id="charList" class="grid books"><div class="loading">加载中</div></div>
     </section>
 
@@ -30,7 +31,7 @@
     <section id="tab-plot" style="display:none;">
       <div class="card" style="margin-bottom:14px; display:flex; gap:10px;">
         <input id="plotInput" type="text" placeholder="记下一个情节节点…" style="flex:1; padding:8px 12px; border:1px solid var(--border); border-radius:10px; background:var(--bg); color:var(--text);">
-        <button class="btn small" onclick="addPlot()">添加</button>
+        <button class="btn small" id="addPlotBtn" onclick="addPlot()">添加</button>
       </div>
       <ul id="plotList" class="card" style="list-style:none; padding:0;"></ul>
     </section>
@@ -58,6 +59,18 @@
 <script>
   let books = [];
   function bid() { return document.getElementById('bookSelect').value; }
+  function currentBook() { return books.find(b => b.id == bid()); }
+
+  function applyBookState() {
+    const b = currentBook();
+    const suspended = !!(b && b.is_suspended);
+    const notice = document.getElementById('suspendNotice');
+    notice.style.display = suspended ? 'block' : 'none';
+    notice.innerHTML = suspended ? '<b>作品已被管理员下架，大纲和人物设定只能查看。</b><br>下架原因：' + esc(b.suspend_reason) : '';
+    document.getElementById('addCharBtn').disabled = !b || suspended;
+    document.getElementById('addPlotBtn').disabled = !b || suspended;
+    document.getElementById('plotInput').readOnly = suspended;
+  }
 
   async function loadBooks() {
     const r = await api('/api/books');
@@ -66,6 +79,7 @@
     sel.innerHTML = books.map(b => `<option value="${b.id}">${esc(b.title)}</option>`).join('');
     const preset = new URLSearchParams(location.search).get('book');
     if (preset && books.some(b => b.id == preset)) sel.value = preset;
+    applyBookState();
     loadChar(); loadPlot();
   }
 
@@ -89,13 +103,14 @@
         <h3 style="font-size:16px;">🧑 ${esc(c.name)}</h3>
         <p class="muted">${esc(c.role||'—')} · ${esc(c.personality||'—')}</p>
         <p class="muted" style="margin-top:6px;">${esc(c.appearance||'')}</p>
-        <div style="margin-top:10px;"><button class="btn small danger" onclick="delChar(${c.id})">删除</button></div>
+        ${currentBook() && currentBook().is_suspended ? '' : `<div style="margin-top:10px;"><button class="btn small danger" onclick="delChar(${c.id})">删除</button></div>`}
       </div>`).join('');
   }
   function openChar() { document.getElementById('charModal').style.display = 'block'; }
   function closeChar() { document.getElementById('charModal').style.display = 'none'; }
   document.getElementById('charForm').addEventListener('submit', async e => {
     e.preventDefault();
+    if (currentBook() && currentBook().is_suspended) { alert('作品已下架，当前只能查看'); return; }
     const name = document.getElementById('cName').value.trim();
     if (!name) return alert('姓名必填');
     await api(`/api/books/${bid()}/characters`, 'POST', {
@@ -114,10 +129,11 @@
     ul.innerHTML = r.outlines.map((o, i) => `
       <li style="padding:10px 4px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; gap:10px;">
         <span>${i+1}. ${esc(o.content)}</span>
-        <button class="btn small ghost" onclick="delPlot(${o.id})">删</button>
+        ${currentBook() && currentBook().is_suspended ? '' : `<button class="btn small ghost" onclick="delPlot(${o.id})">删</button>`}
       </li>`).join('');
   }
   async function addPlot() {
+    if (currentBook() && currentBook().is_suspended) { alert('作品已下架，当前只能查看'); return; }
     const v = document.getElementById('plotInput').value.trim();
     if (!v) return;
     await api(`/api/books/${bid()}/outlines`, 'POST', { kind: '情节', content: v });
@@ -125,7 +141,7 @@
   }
   async function delPlot(id) { await api('/api/outlines/' + id, 'DELETE'); loadPlot(); }
 
-  document.getElementById('bookSelect').addEventListener('change', () => { loadChar(); loadPlot(); });
+  document.getElementById('bookSelect').addEventListener('change', () => { applyBookState(); loadChar(); loadPlot(); });
   loadBooks();
 </script>
 </body>
