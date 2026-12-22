@@ -1,20 +1,31 @@
 # 暇写 · 在线写作系统
 
 > 写作家的工作台 —— 建书、分卷分章、在线码字（自动保存）、人物设定、写作统计、回收站。
-> 参考产品：起点作家助手 / 墨者写作。技术栈：Python + Flask + SQLite + 原生 HTML/CSS/JS。
+> 现已区分作家端与管理员端：作家创作，管理员负责作家账号、作品状态与全站数据管理。
+> 技术栈：Python + Flask + SQLite + 原生 HTML/CSS/JS。
 
 ---
 
 ## 一、运行方法
 
 ```bash
-cd xiaxie
+cd 学号-姓名-暇写
 pip install -r requirements.txt
 python app.py
 ```
 浏览器打开：**http://127.0.0.1:5000**
 
-**测试账号**：手机号 `13800000000`，密码 `123456`（也可自行注册新账号）。
+**作家测试账号**：手机号 `13800000000`，密码 `123456`（也可自行注册新账号）。
+
+**首次创建管理员**：启动前在后台环境变量中设置 `ADMIN_PHONE`（11位手机号）和 `ADMIN_PASSWORD`（至少6位），可选设置 `ADMIN_NAME`。例如 PowerShell：
+
+```powershell
+$env:ADMIN_PHONE="替换为管理员手机号"
+$env:ADMIN_PASSWORD="替换为管理员密码"
+python app.py
+```
+
+管理员创建后可正常登录；公网环境不要在登录页、README 或仓库中公开管理员密码。线上还应设置随机的 `SECRET_KEY` 和 `COOKIE_SECURE=1`。已有账号升级后仍为作家，旧数据不会清空。
 
 ---
 
@@ -22,13 +33,24 @@ python app.py
 
 | 页面 | 路由 | 功能 |
 |---|---|---|
-| 登录/注册 | `/login` | 手机号注册登录，JS 表单校验 |
+| 登录/注册 | `/login` | 手机号注册登录，JS 表单校验，按身份自动分流 |
 | 工作台 | `/workbench` | 今日目标进度、最近在写的书 |
 | 作品库 | `/library` | 书籍卡片、搜索/筛选、收藏、新建 |
 | 写作编辑器 | `/editor` | 实时字数、自动保存（localStorage 兜底）、上下章 |
 | 大纲设定 | `/outline` | 人物卡、故事线 tab 切换 |
 | 写作统计 | `/stats` | ECharts 近7天码字趋势、目标完成率 |
-| 回收站 | `/trash` | 软删除书籍的还原（删书后可从回收站恢复） |
+| 回收站 | `/trash` | 作家恢复自己删除的书；管理员移入的书只能由管理员恢复 |
+| 管理概览 | `/admin` | 作家、作品、章节和字数等全站统计，仅管理员可见 |
+| 作家管理 | `/admin/users` | 搜索、禁用/启用、重置临时密码；仅无作品作家可永久删除 |
+| 作品管理 | `/admin/books` | 搜索筛选、只读正文、下架/恢复、移入回收站/恢复 |
+
+### 角色与管理规则
+
+- 作家只能管理自己的作品；管理员不能调用写作接口代写或修改正文。
+- 下架必须填写原因；作家可以阅读下架作品，但不能修改作品、章节、人物或故事线。
+- 管理员移入回收站的作品只能由管理员恢复，恢复后回到正常可写作状态。
+- 禁用账号或重置密码后，旧登录状态失效；禁用不会删除作品。
+- 永久删除作家前会检查正常作品库和回收站，只要有作品就只能禁用。
 
 ---
 
@@ -36,7 +58,7 @@ python app.py
 
 | 课程要求 | 本项目实现 |
 |---|---|
-| 至少4个页面、导航互跳 | 7 个页面，左侧导航 |
+| 至少4个页面、导航互跳 | 作家端与管理员端共 10 个页面，分别使用独立导航 |
 | 语义化标签 + alt | nav/main/section/aside，封面用芒果色色块 |
 | 公共样式统一 | 所有页面共用 `static/css/style.css` |
 | CSS3（圆角/阴影/过渡） | 卡片圆角阴影、按钮悬停 translateY 过渡 |
@@ -63,12 +85,16 @@ xiaxie/
 ├── requirements.txt
 ├── static/css/style.css   # 公共样式（芒果主题 + 响应式 + 夜间模式）
 ├── static/js/app.js       # 公共脚本（导航/夜间模式/fetch封装）
-├── templates/        # 7 个页面 + _nav.html
-├── instance/xiaxie.db     # SQLite 数据库（自动生成）
+├── templates/        # 登录页、作家端页面及 admin/ 管理员页面
+├── instance/xiaxie.db     # SQLite 数据库（自动生成，已有库启动时自动补字段）
 └── README.md
 ```
 
-## 五、部署（加分项）
-本地验证无误后，可任选其一：
-- **Render / Railway / PythonAnywhere**：上传代码，设 `python app.py`，给公网网址。
-- 注意：SQLite 需保留数据文件，免费平台选持久化磁盘。
+## 五、公网部署
+
+当前站点：**https://xiaxie.pythonanywhere.com**（PythonAnywhere）。
+
+1. 本地验证后同步 GitHub，并在 PythonAnywhere 拉取相同版本。
+2. 更新前备份线上 `instance/xiaxie.db`；启动时 `wsgi.py` 会调用可重复执行的字段升级，旧账号默认仍为作家。
+3. 通过后台环境变量初始化管理员，并设置随机 `SECRET_KEY`、`FLASK_DEBUG=0`、`COOKIE_SECURE=1`。
+4. Reload 后分别实测管理员和作家登录，以及双方页面、接口的越权拦截。

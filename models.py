@@ -12,6 +12,9 @@ class User(db.Model):
     username = db.Column(db.String(32), unique=True, nullable=False)
     password_hash = db.Column(db.String(128), nullable=False)
     phone = db.Column(db.String(11), unique=True, nullable=False)
+    role = db.Column(db.String(16), default='writer', nullable=False)  # writer / admin
+    is_active = db.Column(db.Boolean, default=True, nullable=False)
+    auth_version = db.Column(db.Integer, default=1, nullable=False)  # 重置密码后使旧会话失效
     daily_goal = db.Column(db.Integer, default=2000)   # 每日码字目标
     created_at = db.Column(db.DateTime, default=datetime.now)
 
@@ -19,7 +22,9 @@ class User(db.Model):
 
     def to_dict(self):
         return {"id": self.id, "username": self.username, "phone": self.phone,
-                "daily_goal": self.daily_goal}
+                "role": self.role, "is_active": self.is_active,
+                "daily_goal": self.daily_goal,
+                "created_at": self.created_at.strftime("%Y-%m-%d %H:%M")}
 
 
 class Book(db.Model):
@@ -34,6 +39,9 @@ class Book(db.Model):
     is_fav = db.Column(db.Boolean, default=False)
     word_count = db.Column(db.Integer, default=0)
     deleted = db.Column(db.Boolean, default=False)
+    deleted_by_admin = db.Column(db.Boolean, default=False, nullable=False)
+    is_suspended = db.Column(db.Boolean, default=False, nullable=False)
+    suspend_reason = db.Column(db.String(255), default="", nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.now)
 
     volumes = db.relationship('Volume', backref='book', lazy='dynamic',
@@ -43,7 +51,11 @@ class Book(db.Model):
         return {"id": self.id, "title": self.title, "intro": self.intro,
                 "cover_color": self.cover_color, "genre": self.genre,
                 "status": self.status, "is_fav": self.is_fav,
-                "word_count": self.word_count, "deleted": self.deleted}
+                "word_count": self.word_count, "deleted": self.deleted,
+                "deleted_by_admin": self.deleted_by_admin,
+                "is_suspended": self.is_suspended,
+                "suspend_reason": self.suspend_reason,
+                "created_at": self.created_at.strftime("%Y-%m-%d %H:%M")}
 
 
 class Volume(db.Model):
