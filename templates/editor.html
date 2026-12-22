@@ -95,38 +95,95 @@
     box.innerHTML = tree.map(v =>
       `<div style="margin-top:6px;">
         <div class="muted" style="padding:4px;">📖 ${esc(v.name)}</div>
-        ${v.chapters.map(c => `<div class="item ${c.id===curCid?'active':''}" onclick="openChapter(${c.id})">${esc(c.title)}</div>`).join('') || '<div class="item muted" style="cursor:default;">（暂无章节）</div>'}
+        ${v.chapters.map(c => `<div class="item ${c.id===curCid?'active':''}" role="button" tabindex="0" onclick="openChapter(${c.id})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openChapter(${c.id});}">${esc(c.title)}</div>`).join('') || '<div class="item muted" style="cursor:default;">（暂无章节）</div>'}
       </div>`).join('') || '<div class="muted">暂无章节</div>';
   }
 
-  // 切换章节：取消待触发定时器 → 拉数据 → 渲染。绝不回调 loadTree/openChapter
+  /* ---------- 本地草稿兜底：输入即存，保存成功后清除 ---------- */
+  let dirty = false;
+  function draftKey(cid) { return 'xiaxie_draft_' + cid; }
+  function saveDraft(cid) {
+    if (!cid) return;
+    try {
+      localStorage.setItem(draftKey(cid), JSON.stringify({
+        title: document.getElementById('chapterTitle').value,
+        content: document.getElementById('content').value,
+        ts: Date.now()
+      }));
+    } catch (e) { /* 隐私模式或存储已满时忽略 */ }
+  }
+  function readDraft(cid) {
+    try { const raw = localStorage.getItem(draftKey(cid)); return raw ? JSON.parse(raw) : null; }
+    catch (e) { return null; }
+  }
+  function clearDraft(cid) {
+    try { localStorage.removeItem(draftKey(cid)); } catch (e) { /* 忽略 */ }
+  }
+
+  // 切换章节：先保存当前章节，再拉取目标章节，绝不回调 openChapter
   async function openChapter(cid) {
-    clearTimeout(timer);                 // 关键：切章时取消未触发的自动保存
+    if (cid === curCid) return;
+    clearTimeout(timer);
+    await flushBeforeSwitch();
     curCid = cid;
     const r = await api('/api/chapters/' + cid);
+    if (!r.ok || !r.chapter) {
+      document.getElementById('autoTip').textContent = r.msg || '章节加载失败，请重试';
+      return;
+    }
     const c = r.chapter;
-    document.getElementById('chapterTitle').value = c.title;
-    document.getElementById('content').value = c.content || '';   // 一律以服务器为准，不用草稿覆盖
-    document.getElementById('wc').textContent = wordCount(c.content || '');
+    const titleEl = document.getElementById('chapterTitle');
+    const contentEl = document.getElementById('content');
+    titleEl.value = c.title;
+    contentEl.value = c.content || '';
+    dirty = false;
+    // 存在未保存的本地草稿且与服务器不一致时，询问是否恢复
+    const draft = readDraft(cid);
+    if (draft && (draft.content !== (c.content || '') || draft.title !== c.title)) {
+      if (confirm('检测到本章有未保存的本地草稿，是否恢复？')) {
+        titleEl.value = draft.title || c.title;
+        contentEl.value = draft.content || '';
+        dirty = true;
+      } else {
+        clearDraft(cid);
+      }
+    }
+    document.getElementById('wc').textContent = wordCount(contentEl.value);
     // 仅刷新列表高亮，不 await 任何可能再次切章的操作
     loadTree();
   }
 
-  /* 自动保存：输入停止 3 秒触发 */
+  /* 自动保存：输入停止 3 秒触发，同时写本地草稿防丢字 */
   document.getElementById('content').addEventListener('input', () => {
     document.getElementById('wc').textContent = wordCount(document.getElementById('content').value);
+    dirty = true;
+    saveDraft(curCid);
     clearTimeout(timer);
     timer = setTimeout(() => saveNow(false), 3000);
   });
-  document.getElementById('chapterTitle').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => saveNow(false), 3000); });
+  document.getElementById('chapterTitle').addEventListener('input', () => {
+    dirty = true;
+    saveDraft(curCid);
+    clearTimeout(timer);
+    timer = setTimeout(() => saveNow(false), 3000);
+  });
 
-  let saving = false;
+  // 切章/切书前的兜底保存
+  async function flushBeforeSwitch() {
+    if (!dirty || !curCid) return;
+    const current = currentBook();
+    if (current && current.is_suspended) return;
+    await saveNow(false);
+  }
+
+  let saving = false, pendingSave = false;
   async function saveNow(manual) {
     if (!curCid) { if (manual) alert('请先选择或新建章节'); return; }
     const current = currentBook();
     if (current && current.is_suspended) { if (manual) alert('作品已下架，当前只能阅读'); return; }
-    if (saving) return;
+    if (saving) { pendingSave = true; return; }   // 正在保存时记下，结束后补存
     saving = true;
+    pendingSave = false;
     const cid = curCid;                  // 快照当前章节 id，await 期间即使切章也存对地方
     const title = document.getElementById('chapterTitle').value.trim();
     const content = document.getElementById('content').value;
@@ -134,19 +191,48 @@
     try {
       const r = await api('/api/chapters/' + cid, 'PUT', { title, content });
       if (r.ok) {
+        clearDraft(cid);
         const now = new Date().toTimeString().slice(0, 5);
-        document.getElementById('autoTip').textContent = '已保存 ' + now;
-        // 仅当仍在同一章节时才更新字数，避免切章后串改界面
-        if (curCid === cid) document.getElementById('wc').textContent = r.word_count;
-      } else {
-        document.getElementById('autoTip').textContent = r.msg || '保存失败，可重试';
+        // 仅当仍在同一章节时才更新界面，避免切章后串改
+        if (curCid === cid) {
+          dirty = false;
+          document.getElementById('autoTip').textContent = '已保存 ' + now;
+          document.getElementById('wc').textContent = r.word_count;
+        }
+      } else if (curCid === cid) {
+        document.getElementById('autoTip').textContent = (r.msg || '保存失败') + '（已暂存本地草稿）';
       }
     } catch (e) {
-      document.getElementById('autoTip').textContent = '保存失败，可重试';
+      if (curCid === cid) document.getElementById('autoTip').textContent = '保存失败，已暂存本地草稿';
     } finally {
       saving = false;
+      if (pendingSave) saveNow(false);
     }
   }
+
+  // 关闭/刷新/切后台时尽力保存一次
+  function flushOnHide() {
+    if (!dirty || !curCid) return;
+    const current = currentBook();
+    if (current && current.is_suspended) return;
+    saveDraft(curCid);
+    try {
+      fetch('/api/chapters/' + curCid, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: document.getElementById('chapterTitle').value.trim(),
+          content: document.getElementById('content').value
+        }),
+        keepalive: true
+      });
+      dirty = false;
+    } catch (e) { /* 下次打开仍可从草稿恢复 */ }
+  }
+  window.addEventListener('pagehide', flushOnHide);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushOnHide();
+  });
 
   async function addChapter() {
     const bid = document.getElementById('bookSelect').value;
@@ -157,12 +243,13 @@
     if (r.ok && r.chapter) {
       await loadTree();
       openChapter(r.chapter.id);   // 新建后直接打开新章节
-    } else if (r.msg) alert(r.msg);
-  }
+    } else if (r.msg) alert(r.msg);  }
 
   async function onBookChange() {
     clearTimeout(timer);
+    await flushBeforeSwitch();        // 切书前先把当前章节存回服务器
     curCid = null;                    // 切书时清空当前章节
+    dirty = false;
     applyBookState();
     await loadTree();
     const first = tree.flatMap(v => v.chapters)[0];
