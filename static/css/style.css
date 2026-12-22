@@ -157,6 +157,23 @@ input, textarea, select { font-family: inherit; font-size: 15px; }
 .chapter-detail summary .muted { float: right; font-weight: normal; }
 .chapter-content { padding: 16px; border-top: 1px solid var(--border); white-space: pre-wrap; line-height: 1.9; word-break: break-word; }
 
+/* 收藏按钮：可键盘聚焦 */
+.fav-btn { background: none; border: none; cursor: pointer; font-size: 18px; line-height: 1; padding: 2px 4px; color: inherit; }
+
+/* 登录身份选择：作家 / 管理员 */
+.role-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+.role-option {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 14px 10px; border-radius: 14px; cursor: pointer;
+  border: 2px solid var(--border); background: var(--card); color: var(--text);
+  transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.role-option:hover { transform: translateY(-2px); }
+.role-option.active { border-color: var(--mango-deep); box-shadow: 0 6px 18px rgba(255,159,69,.25); }
+.role-icon { font-size: 24px; }
+.role-option strong { font-size: 15px; }
+.role-option small { color: var(--muted); font-size: 12px; }
+
 /* 无障碍：键盘聚焦 */
 a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible {
   outline: 3px solid var(--mango-deep); outline-offset: 2px;
@@ -167,13 +184,15 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   .layout { flex-direction: column; }
   .sidebar {
     width: 100%; flex-direction: row; align-items: center; padding: 10px 14px;
-    overflow-x: auto;
+    overflow-x: auto; flex-wrap: wrap;
   }
   .brand { padding: 0 10px; border: none; }
   .brand small { display: none; }
   .nav { display: none; flex-direction: column; width: 100%; }
   .nav.open { display: flex; }
-  .sidebar .foot { display: none; }
+  /* 手机上夜间模式和退出登录收进菜单，展开菜单时可见 */
+  .sidebar .foot { display: none; width: 100%; padding: 10px 10px 4px; }
+  .sidebar.menu-open .foot { display: block; }
   .hamburger { display: block; margin-left: auto; background: none; color: var(--mango); font-size: 24px; }
   .main { padding: 16px; }
   .editor-wrap { flex-direction: column; }
