@@ -85,7 +85,7 @@
         ${coverHTML(b)}
         <div style="display:flex; justify-content:space-between; align-items:start;">
           <h3 style="font-size:16px;">${esc(b.title)}</h3>
-          <span style="cursor:pointer;" onclick="toggleFav(${b.id}, ${!b.is_fav})" title="收藏">${b.is_fav ? '⭐' : '☆'}</span>
+          <button type="button" class="fav-btn" onclick="toggleFav(${b.id}, ${!b.is_fav})" aria-label="${b.is_fav ? '取消收藏' : '收藏'}《${esc(b.title)}》" aria-pressed="${b.is_fav}">${b.is_fav ? '⭐' : '☆'}</button>
         </div>
         <p class="muted" style="margin:6px 0;">${esc(b.intro || '暂无简介')}</p>
         <p class="muted">${b.word_count} 字 · <span class="badge ${b.status==='完结'?'done':''}">${esc(b.status)}</span> ${b.is_suspended ? '<span class="badge err">已下架</span>' : ''}</p>
