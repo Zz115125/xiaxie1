@@ -11,7 +11,7 @@
   {% include '_nav.html' %}
   <main class="main">
     <div class="topbar"><h1>🗑️ 回收站</h1></div>
-    <p class="muted" style="margin-bottom:16px">删除的书会保留在这里，可随时还原。</p>
+    <p class="muted" style="margin-bottom:16px">删除的书会保留在这里，可随时还原；彻底删除后无法恢复。</p>
     <div id="trashList" class="grid books"><div class="loading">加载中</div></div>
   </main>
 </div>
@@ -41,11 +41,9 @@
     load();
   }
   async function purge(id) {
-    if (!confirm('彻底删除后不可恢复！确定？')) return;
-    // 彻底删除：先把软删置回，再走 DELETE 标记（演示为软删），真正清除留给后端
-    await fetch('/api/books/' + id, { method: 'DELETE' });
-    // 由于课程用软删除，这里再提示
-    alert('演示版：回收站采用软删除，数据仍在库中，答辩可解释为"逻辑删除"');
+    if (!confirm('彻底删除会同时清除这本书的所有卷、章节和写作记录，且无法恢复。确定删除？')) return;
+    const r = await api('/api/books/' + id + '/purge', 'DELETE');
+    if (!r.ok) alert(r.msg || '删除失败，请重试');
     load();
   }
   load();
