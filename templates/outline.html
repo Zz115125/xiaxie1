@@ -80,6 +80,11 @@
     const preset = new URLSearchParams(location.search).get('book');
     if (preset && books.some(b => b.id == preset)) sel.value = preset;
     applyBookState();
+    if (!books.length) {
+      document.getElementById('charList').innerHTML = '<div class="card muted" style="grid-column:1/-1;">还没有作品，请先到作品库新建一本书</div>';
+      document.getElementById('plotList').innerHTML = '<li class="muted">还没有作品，请先到作品库新建一本书</li>';
+      return;
+    }
     loadChar(); loadPlot();
   }
 
@@ -96,7 +101,9 @@
   /* 人物卡 */
   async function loadChar() {
     const box = document.getElementById('charList');
+    if (!bid()) { box.innerHTML = '<div class="card muted" style="grid-column:1/-1;">还没有作品，请先到作品库新建一本书</div>'; return; }
     const r = await api(`/api/books/${bid()}/characters`);
+    if (!r.ok || !r.characters) { box.innerHTML = '<div class="card muted" style="grid-column:1/-1;">' + esc(r.msg || '人物加载失败') + '</div>'; return; }
     if (!r.characters.length) { box.innerHTML = '<div class="card muted" style="grid-column:1/-1;">还没有人物，点「新建人物」立一张卡</div>'; return; }
     box.innerHTML = r.characters.map(c => `
       <div class="card">
@@ -123,8 +130,10 @@
 
   /* 故事线 */
   async function loadPlot() {
+    if (!bid()) { document.getElementById('plotList').innerHTML = '<li class="muted">还没有作品，请先到作品库新建一本书</li>'; return; }
     const r = await api(`/api/books/${bid()}/outlines`);
     const ul = document.getElementById('plotList');
+    if (!r.ok || !r.outlines) { ul.innerHTML = '<li class="muted">' + esc(r.msg || '故事线加载失败') + '</li>'; return; }
     if (!r.outlines.length) { ul.innerHTML = '<li class="muted">还没有情节，写一条试试</li>'; return; }
     ul.innerHTML = r.outlines.map((o, i) => `
       <li style="padding:10px 4px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; gap:10px;">
