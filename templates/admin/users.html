@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>暇写 · 作家管理</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body data-page="admin_users">
+<div class="layout">
+  {% include 'admin/_admin_nav.html' %}
+  <main class="main" style="max-width:1200px;">
+    <div class="topbar"><h1>作家管理</h1><span class="muted">禁用不会删除作家作品</span></div>
+
+    <form id="filterForm" class="card filter-bar">
+      <div class="form-group" style="flex:2; min-width:200px; margin:0;">
+        <label for="searchInput">搜索作家</label>
+        <input id="searchInput" type="search" placeholder="输入笔名或手机号">
+      </div>
+      <div class="form-group" style="min-width:140px; margin:0;">
+        <label for="statusFilter">账号状态</label>
+        <select id="statusFilter"><option value="">全部</option><option value="active">正常</option><option value="disabled">已禁用</option></select>
+      </div>
+      <button class="btn" type="submit">查询</button>
+    </form>
+
+    <section class="card" style="margin-top:18px;">
+      <div class="table-wrap">
+        <table class="admin-table">
+          <thead><tr><th>笔名</th><th>手机号</th><th>注册时间</th><th>作品（正常/全部）</th><th>累计字数</th><th>状态</th><th>操作</th></tr></thead>
+          <tbody id="userList"><tr><td colspan="7" class="loading">加载中</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="/static/js/app.js"></script>
+<script>
+  let ALL = [];
+  function findUser(id) { return ALL.find(u => u.id === id); }
+
+  async function loadUsers() {
+    const params = new URLSearchParams();
+    const q = document.getElementById('searchInput').value.trim();
+    const status = document.getElementById('statusFilter').value;
+    if (q) params.set('q', q);
+    if (status) params.set('status', status);
+    const tbody = document.getElementById('userList');
+    tbody.innerHTML = '<tr><td colspan="7" class="loading">加载中</td></tr>';
+    const r = await api('/api/admin/users?' + params.toString());
+    if (!r.ok) { tbody.innerHTML = '<tr><td colspan="7" class="muted">' + esc(r.msg || '加载失败') + '</td></tr>'; return; }
+    ALL = r.users;
+    tbody.innerHTML = ALL.length ? ALL.map(u => `
+      <tr>
+        <td>${esc(u.username)}</td><td>${esc(u.phone)}</td><td>${esc(u.created_at)}</td>
+        <td>${u.book_count} / ${u.total_book_count}</td><td>${Number(u.word_count).toLocaleString('zh-CN')}</td>
+        <td><span class="badge ${u.is_active ? 'done' : 'err'}">${u.is_active ? '正常' : '已禁用'}</span></td>
+        <td><div class="actions">
+          <button class="btn small ${u.is_active ? 'danger' : ''}" onclick="toggleStatus(${u.id})">${u.is_active ? '禁用' : '启用'}</button>
+          <button class="btn small ghost" onclick="resetPassword(${u.id})">重置密码</button>
+          <button class="btn small ghost" onclick="deleteUser(${u.id})" ${u.total_book_count ? 'disabled title="有作品的作家只能禁用"' : ''}>永久删除</button>
+        </div></td>
+      </tr>`).join('') : '<tr><td colspan="7" class="muted" style="text-align:center;">没有匹配的作家</td></tr>';
+  }
+
+  async function toggleStatus(id) {
+    const u = findUser(id);
+    const action = u.is_active ? '禁用' : '启用';
+    if (!confirm(`确定${action}作家“${u.username}”吗？${u.is_active ? '禁用后其登录状态将失效，作品仍保留。' : ''}`)) return;
+    const r = await api(`/api/admin/users/${id}/status`, 'PATCH', { active: !u.is_active });
+    if (!r.ok) alert(r.msg || '操作失败');
+    loadUsers();
+  }
+
+  async function resetPassword(id) {
+    const u = findUser(id);
+    const password = prompt(`为作家“${u.username}”设置临时密码（至少6位）。重置后原密码和登录状态失效。`);
+    if (password === null) return;
+    if (password.length < 6) { alert('临时密码至少6位'); return; }
+    const r = await api(`/api/admin/users/${id}/password`, 'POST', { password });
+    alert(r.msg || (r.ok ? '密码已重置' : '操作失败'));
+  }
+
+  async function deleteUser(id) {
+    const u = findUser(id);
+    if (u.total_book_count) { alert('该作家名下仍有作品（含回收站），只能禁用'); return; }
+    if (!confirm(`确定永久删除无作品作家“${u.username}”吗？此操作不可恢复。`)) return;
+    const phone = prompt('再次确认：请输入该作家的完整手机号');
+    if (phone === null) return;
+    if (phone.trim() !== u.phone) { alert('手机号不一致，已取消删除'); return; }
+    const r = await api(`/api/admin/users/${id}`, 'DELETE');
+    alert(r.msg || (r.ok ? '作家账号已永久删除' : '删除失败'));
+    if (r.ok) loadUsers();
+  }
+
+  document.getElementById('filterForm').addEventListener('submit', e => { e.preventDefault(); loadUsers(); });
+  loadUsers();
+</script>
+</body>
+</html>

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>暇写 · 管理概览</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body data-page="admin_dashboard">
+<div class="layout">
+  {% include 'admin/_admin_nav.html' %}
+  <main class="main" style="max-width:1200px;">
+    <div class="topbar">
+      <h1>管理概览</h1>
+      <span class="muted">管理员：{{ user.username }}</span>
+    </div>
+
+    <section id="statsGrid" class="grid admin-stats" aria-label="全站统计">
+      <div class="loading" style="grid-column:1/-1;">加载中</div>
+    </section>
+
+    <section class="card" style="margin-top:20px;">
+      <div class="topbar" style="margin-bottom:12px;">
+        <h2 style="font-size:18px;">最近注册的作家</h2>
+        <a class="btn small ghost" href="/admin/users">全部作家</a>
+      </div>
+      <div class="table-wrap">
+        <table class="admin-table">
+          <thead><tr><th>笔名</th><th>手机号</th><th>正常作品</th><th>累计字数</th><th>状态</th></tr></thead>
+          <tbody id="recentWriters"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" style="margin-top:20px;">
+      <div class="topbar" style="margin-bottom:12px;">
+        <h2 style="font-size:18px;">最近创建的作品</h2>
+        <a class="btn small ghost" href="/admin/books">全部作品</a>
+      </div>
+      <div class="table-wrap">
+        <table class="admin-table">
+          <thead><tr><th>书名</th><th>作家</th><th>分类</th><th>章节</th><th>字数</th><th>状态</th></tr></thead>
+          <tbody id="recentBooks"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="/static/js/app.js"></script>
+<script>
+  function numberText(value) { return Number(value || 0).toLocaleString('zh-CN'); }
+  function emptyRow(colspan, text) { return `<tr><td colspan="${colspan}" class="muted" style="text-align:center;">${text}</td></tr>`; }
+  function bookState(book) {
+    if (book.is_suspended) return '<span class="badge err">已下架</span>';
+    return '<span class="badge done">正常</span>';
+  }
+
+  async function loadOverview() {
+    const r = await api('/api/admin/overview');
+    if (!r.ok) {
+      document.getElementById('statsGrid').innerHTML = '<div class="card muted">加载失败：' + esc(r.msg || '请重试') + '</div>';
+      return;
+    }
+    const o = r.overview;
+    const stats = [
+      ['作家总数', o.writer_total], ['正常账号', o.active_writers],
+      ['已禁用账号', o.disabled_writers], ['正常作品', o.book_total],
+      ['回收站作品', o.deleted_books], ['全站章节', o.chapter_total],
+      ['作品总字数', o.word_total]
+    ];
+    document.getElementById('statsGrid').innerHTML = stats.map(item =>
+      `<div class="card stat-card"><span class="muted">${item[0]}</span><strong>${numberText(item[1])}</strong></div>`).join('');
+
+    document.getElementById('recentWriters').innerHTML = o.recent_writers.length ? o.recent_writers.map(u =>
+      `<tr><td>${esc(u.username)}</td><td>${esc(u.phone)}</td><td>${u.book_count}</td><td>${numberText(u.word_count)}</td><td><span class="badge ${u.is_active ? 'done' : 'err'}">${u.is_active ? '正常' : '已禁用'}</span></td></tr>`).join('') : emptyRow(5, '暂无作家');
+
+    document.getElementById('recentBooks').innerHTML = o.recent_books.length ? o.recent_books.map(b =>
+      `<tr><td><a href="/admin/books?book=${b.id}" style="color:#E8930C;">${esc(b.title)}</a></td><td>${esc(b.author_name)}</td><td>${esc(b.genre)}</td><td>${b.chapter_count}</td><td>${numberText(b.word_count)}</td><td>${bookState(b)}</td></tr>`).join('') : emptyRow(6, '暂无作品');
+  }
+  loadOverview();
+</script>
+</body>
+</html>

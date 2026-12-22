@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>暇写 · 作品管理</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body data-page="admin_books">
+<div class="layout">
+  {% include 'admin/_admin_nav.html' %}
+  <main class="main" style="max-width:1200px;">
+    <div class="topbar"><h1>作品管理</h1><span class="muted">正文仅供管理员只读查看</span></div>
+
+    <form id="filterForm" class="card filter-bar">
+      <div class="form-group" style="flex:2; min-width:180px; margin:0;">
+        <label for="searchInput">搜索作品</label>
+        <input id="searchInput" type="search" placeholder="输入书名或作家笔名">
+      </div>
+      <div class="form-group" style="min-width:120px; margin:0;">
+        <label for="statusFilter">写作状态</label>
+        <select id="statusFilter"><option value="">全部</option><option>连载</option><option>完结</option></select>
+      </div>
+      <div class="form-group" style="min-width:120px; margin:0;">
+        <label for="deletedFilter">回收站</label>
+        <select id="deletedFilter"><option value="0">正常作品</option><option value="1">回收站</option><option value="">全部</option></select>
+      </div>
+      <div class="form-group" style="min-width:120px; margin:0;">
+        <label for="suspendedFilter">管理状态</label>
+        <select id="suspendedFilter"><option value="">全部</option><option value="1">已下架</option><option value="0">未下架</option></select>
+      </div>
+      <button class="btn" type="submit">查询</button>
+    </form>
+
+    <section class="card" style="margin-top:18px;">
+      <div class="table-wrap">
+        <table class="admin-table">
+          <thead><tr><th>书名</th><th>作家</th><th>分类/状态</th><th>章节/字数</th><th>管理状态</th><th>创建时间</th><th>操作</th></tr></thead>
+          <tbody id="bookList"><tr><td colspan="7" class="loading">加载中</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="detailModal" class="modal-backdrop" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+  <section class="modal-panel card">
+    <div class="topbar"><h2 id="detailTitle" style="font-size:20px;">作品详情</h2><button class="btn small ghost" onclick="closeDetail()">关闭</button></div>
+    <div id="detailBody"><div class="loading">加载中</div></div>
+  </section>
+</div>
+
+<script src="/static/js/app.js"></script>
+<script>
+  let ALL = [];
+  function findBook(id) { return ALL.find(b => b.id === id); }
+  function stateHTML(b) {
+    if (b.deleted) return `<span class="badge err">回收站</span>${b.deleted_by_admin ? '<span class="muted">管理员移入</span>' : ''}`;
+    if (b.is_suspended) return '<span class="badge err">已下架</span>';
+    return '<span class="badge done">正常</span>';
+  }
+
+  async function loadBooks() {
+    const params = new URLSearchParams();
+    const q = document.getElementById('searchInput').value.trim();
+    const status = document.getElementById('statusFilter').value;
+    const deleted = document.getElementById('deletedFilter').value;
+    const suspended = document.getElementById('suspendedFilter').value;
+    if (q) params.set('q', q);
+    if (status) params.set('status', status);
+    if (deleted) params.set('deleted', deleted);
+    if (suspended) params.set('suspended', suspended);
+    const tbody = document.getElementById('bookList');
+    tbody.innerHTML = '<tr><td colspan="7" class="loading">加载中</td></tr>';
+    const r = await api('/api/admin/books?' + params.toString());
+    if (!r.ok) { tbody.innerHTML = '<tr><td colspan="7" class="muted">' + esc(r.msg || '加载失败') + '</td></tr>'; return; }
+    ALL = r.books;
+    tbody.innerHTML = ALL.length ? ALL.map(b => `
+      <tr>
+        <td>${esc(b.title)}</td><td>${esc(b.author_name)}<br><span class="muted">${esc(b.author_phone)}</span></td>
+        <td>${esc(b.genre)} / ${esc(b.status)}</td><td>${b.chapter_count} 章<br>${Number(b.word_count).toLocaleString('zh-CN')} 字</td>
+        <td><div class="state-stack">${stateHTML(b)}</div></td><td>${esc(b.created_at)}</td>
+        <td><div class="actions">
+          <button class="btn small" onclick="showDetail(${b.id})">查看</button>
+          ${!b.deleted ? `<button class="btn small ghost" onclick="toggleSuspension(${b.id})">${b.is_suspended ? '恢复上架' : '下架'}</button>
+          <button class="btn small danger" onclick="moveToTrash(${b.id})">移入回收站</button>` :
+          `<button class="btn small" onclick="restoreBook(${b.id})">恢复作品</button>`}
+        </div></td>
+      </tr>`).join('') : '<tr><td colspan="7" class="muted" style="text-align:center;">没有匹配的作品</td></tr>';
+  }
+
+  async function toggleSuspension(id) {
+    const b = findBook(id);
+    let reason = '';
+    if (!b.is_suspended) {
+      reason = prompt(`请填写下架“${b.title}”的原因（将展示给作家）：`);
+      if (reason === null) return;
+      reason = reason.trim();
+      if (!reason) { alert('下架原因不能为空'); return; }
+    } else if (!confirm(`确定恢复“${b.title}”吗？恢复后作家可以继续写作。`)) return;
+    const r = await api(`/api/admin/books/${id}/suspension`, 'PATCH', { suspended: !b.is_suspended, reason });
+    if (!r.ok) alert(r.msg || '操作失败');
+    loadBooks();
+  }
+
+  async function moveToTrash(id) {
+    const b = findBook(id);
+    if (!confirm(`确定将“${b.title}”移入回收站吗？作家不能自行恢复，只能由管理员恢复。`)) return;
+    const r = await api(`/api/admin/books/${id}/trash`, 'PATCH', { deleted: true });
+    if (!r.ok) alert(r.msg || '操作失败');
+    loadBooks();
+  }
+
+  async function restoreBook(id) {
+    const b = findBook(id);
+    if (!confirm(`确定恢复“${b.title}”吗？恢复后作品回到正常作品库，并恢复为可写作状态。`)) return;
+    const r = await api(`/api/admin/books/${id}/trash`, 'PATCH', { deleted: false });
+    if (!r.ok) alert(r.msg || '操作失败');
+    loadBooks();
+  }
+
+  async function showDetail(id) {
+    document.getElementById('detailModal').style.display = 'flex';
+    document.getElementById('detailTitle').textContent = '作品详情';
+    document.getElementById('detailBody').innerHTML = '<div class="loading">加载中</div>';
+    const r = await api('/api/admin/books/' + id);
+    if (!r.ok) { document.getElementById('detailBody').textContent = r.msg || '加载失败'; return; }
+    const b = r.book;
+    document.getElementById('detailTitle').textContent = b.title;
+    const volumes = r.tree.map(v => `
+      <section class="volume-block"><h3>${esc(v.name)}</h3>
+        ${v.chapters.length ? v.chapters.map(c => `<details class="chapter-detail"><summary>${esc(c.title)}<span class="muted">${c.word_count} 字 · ${esc(c.updated_at)}${c.deleted ? ' · 回收站' : ''}</span></summary><div class="chapter-content">${esc(c.content || '（空章节）')}</div></details>`).join('') : '<p class="muted">暂无章节</p>'}
+      </section>`).join('');
+    document.getElementById('detailBody').innerHTML = `
+      <p><b>所属作家：</b>${esc(b.author_name)}（${esc(b.author_phone)}）</p>
+      <p><b>分类/状态：</b>${esc(b.genre)} / ${esc(b.status)}　<b>管理状态：</b>${stateHTML(b)}</p>
+      <p><b>简介：</b>${esc(b.intro || '暂无简介')}</p>
+      ${b.is_suspended ? `<p class="notice danger-notice"><b>下架原因：</b>${esc(b.suspend_reason)}</p>` : ''}
+      <hr>${volumes || '<p class="muted">暂无卷和章节</p>'}`;
+  }
+  function closeDetail() { document.getElementById('detailModal').style.display = 'none'; }
+
+  document.getElementById('filterForm').addEventListener('submit', e => { e.preventDefault(); loadBooks(); });
+  document.getElementById('detailModal').addEventListener('click', e => { if (e.target.id === 'detailModal') closeDetail(); });
+  loadBooks().then(() => {
+    const preset = Number(new URLSearchParams(location.search).get('book'));
+    if (preset) showDetail(preset);
+  });
+</script>
+</body>
+</html>

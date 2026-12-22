@@ -1,0 +1,13 @@
+<aside class="sidebar">
+  <div class="brand">暇写<small>管理员工作台</small></div>
+  <button class="hamburger" onclick="event.stopPropagation()" aria-label="打开菜单">☰</button>
+  <nav class="nav" aria-label="管理员导航">
+    <a href="/admin" data-page="admin_dashboard">管理概览</a>
+    <a href="/admin/users" data-page="admin_users">作家管理</a>
+    <a href="/admin/books" data-page="admin_books">作品管理</a>
+  </nav>
+  <div class="foot">
+    <button id="darkToggle" class="btn ghost small" style="width:100%;">夜间模式</button>
+    <button class="btn ghost small" style="width:100%; margin-top:8px;" onclick="logout()">退出登录</button>
+  </div>
+</aside>
