@@ -14,7 +14,8 @@ from models import db, User, Book, Volume, Chapter, Character, Outline, WritingL
 def create_app():
     """应用工厂：本地开发与线上部署共用"""
     app = Flask(__name__)
-    app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'xiaxie-secret-key-2026')
+    # 线上必须通过环境变量注入 SECRET_KEY；本地未设置时用开发兜底值
+    app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY') or 'xiaxie-dev-only-secret-key'
     app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get(
         'DATABASE_URL', 'sqlite:///xiaxie.db')
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
@@ -168,15 +169,24 @@ def admin_books():
 @app.route('/api/register', methods=['POST'])
 def api_register():
     d = request.get_json(force=True)
-    username, phone, pwd = d.get('username', '').strip(), d.get('phone', '').strip(), d.get('password', '')
+    username, phone, pwd = d.get('username', ''), d.get('phone', ''), d.get('password', '')
+    if not isinstance(username, str) or not isinstance(phone, str) or not isinstance(pwd, str):
+        return jsonify({"ok": False, "msg": "输入内容格式不正确"}), 400
+    username, phone = username.strip(), phone.strip()
     if not username:
         return jsonify({"ok": False, "msg": "用户名不能为空"})
+    if len(username) > 32:
+        return jsonify({"ok": False, "msg": "笔名不能超过32个字"})
     if not re.fullmatch(r'1\d{10}', phone):
         return jsonify({"ok": False, "msg": "手机号须为11位且以1开头"})
     if len(pwd) < 6:
         return jsonify({"ok": False, "msg": "密码至少6位"})
+    if len(pwd) > 128:
+        return jsonify({"ok": False, "msg": "密码不能超过128位"})
     if User.query.filter_by(phone=phone).first():
         return jsonify({"ok": False, "msg": "该手机号已注册"})
+    if User.query.filter_by(username=username).first():
+        return jsonify({"ok": False, "msg": "该笔名已被使用，请换一个"})
     u = User(username=username, phone=phone, password_hash=generate_password_hash(pwd),
              role='writer', is_active=True)
     db.session.add(u)
@@ -187,12 +197,17 @@ def api_register():
 @app.route('/api/login', methods=['POST'])
 def api_login():
     d = request.get_json(force=True)
-    phone, pwd = d.get('phone', '').strip(), d.get('password', '')
+    phone = (d.get('phone') or '').strip() if isinstance(d.get('phone'), str) else ''
+    pwd = d.get('password') if isinstance(d.get('password'), str) else ''
+    want_role = d.get('role')
     u = User.query.filter_by(phone=phone).first()
     if not u or not check_password_hash(u.password_hash, pwd):
         return jsonify({"ok": False, "msg": "手机号或密码错误"})
     if not u.is_active:
         return jsonify({"ok": False, "msg": "账号已被禁用，请联系管理员"}), 403
+    if want_role in ('writer', 'admin') and u.role != want_role:
+        label = '管理员' if want_role == 'admin' else '作家'
+        return jsonify({"ok": False, "msg": f"该手机号不是{label}账号，请切换到正确的登录入口"}), 403
     session.clear()
     session['user_id'] = u.id
     session['auth_version'] = u.auth_version
@@ -268,6 +283,32 @@ def api_book_detail(bid):
         for c in v.chapters:
             c.deleted = True
     db.session.commit()
+    return jsonify({"ok": True})
+
+
+@app.route('/api/books/<int:bid>/purge', methods=['DELETE'])
+@writer_required
+def api_book_purge(bid):
+    """彻底删除回收站中的书：章节、卷、写作日志一并清除，不可恢复"""
+    b = Book.query.filter_by(id=bid, user_id=session['user_id']).first()
+    if not b or not b.deleted:
+        return jsonify({"ok": False, "msg": "只能彻底删除回收站中的作品"}), 404
+    if b.deleted_by_admin:
+        return jsonify({"ok": False, "msg": "该作品由管理员移入回收站，请联系管理员处理"}), 403
+    try:
+        chapters = [c for v in b.volumes for c in v.chapters]
+        chapter_ids = [c.id for c in chapters]
+        if chapter_ids:
+            WritingLog.query.filter(WritingLog.chapter_id.in_(chapter_ids)).delete(synchronize_session=False)
+        for c in chapters:
+            db.session.delete(c)
+        for v in b.volumes:
+            db.session.delete(v)
+        db.session.delete(b)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        return jsonify({"ok": False, "msg": "删除失败，请稍后重试"}), 500
     return jsonify({"ok": True})
 
 
@@ -357,8 +398,8 @@ def api_chapter_detail(cid):
             for cc in vv.chapters:
                 total += cc.word_count or 0
         b.word_count = total
-        # 记一笔当日写作日志
-        if diff > 0:
+        # 记一笔当日写作日志（含减少，统计按净增计算）
+        if diff != 0:
             log = WritingLog(user_id=b.user_id, chapter_id=c.id, date=today_str(), added_words=diff)
             db.session.add(log)
     db.session.commit()
@@ -466,11 +507,13 @@ def api_stats_daily():
         days.append(d[5:])   # MM-DD
         total = db.session.query(db.func.coalesce(db.func.sum(WritingLog.added_words), 0))\
             .filter_by(user_id=uid, date=d).scalar()
-        added.append(total)
+        added.append(max(0, total))   # 净增为负的日期按 0 展示
     today_total = db.session.query(db.func.coalesce(db.func.sum(WritingLog.added_words), 0))\
         .filter_by(user_id=uid, date=today_str()).scalar()
+    today_total = max(0, today_total)
     u = User.query.get(uid)
-    cum = db.session.query(db.func.coalesce(db.func.sum(Book.word_count), 0)).filter_by(user_id=uid).scalar()
+    cum = db.session.query(db.func.coalesce(db.func.sum(Book.word_count), 0))\
+        .filter_by(user_id=uid, deleted=False).scalar()
     return jsonify({"ok": True, "days": days, "added": added,
                     "today_words": today_total, "goal": u.daily_goal, "cum_words": cum})
 
@@ -698,7 +741,15 @@ def ensure_seed():
         if admin and admin.role != 'admin':
             raise RuntimeError('ADMIN_PHONE 已被普通作家账号使用，请更换手机号')
         if not admin:
-            admin = User(username=os.environ.get('ADMIN_NAME', '管理员').strip() or '管理员',
+            admin_name = os.environ.get('ADMIN_NAME', '管理员').strip() or '管理员'
+            # 避免与已有作家笔名冲突导致 username 唯一约束报错
+            if User.query.filter_by(username=admin_name).first():
+                admin_name = admin_name + '_adm'
+                suffix = 2
+                while User.query.filter_by(username=admin_name).first():
+                    admin_name = f"{admin_name}{suffix}"
+                    suffix += 1
+            admin = User(username=admin_name,
                          phone=admin_phone,
                          password_hash=generate_password_hash(admin_password),
                          role='admin', is_active=True)
@@ -715,5 +766,5 @@ if __name__ == '__main__':
     with app.app_context():
         ensure_seed()
     port = int(os.environ.get('PORT', 5000))
-    debug = os.environ.get('FLASK_DEBUG', '1') == '1'   # 生产设 FLASK_DEBUG=0
+    debug = os.environ.get('FLASK_DEBUG', '0') == '1'   # 默认关闭；本地调试可设 FLASK_DEBUG=1
     app.run(host='0.0.0.0', port=port, debug=debug)

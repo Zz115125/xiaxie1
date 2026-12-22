@@ -10,7 +10,7 @@ class User(db.Model):
     """作家用户"""
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(32), unique=True, nullable=False)
-    password_hash = db.Column(db.String(128), nullable=False)
+    password_hash = db.Column(db.String(255), nullable=False)
     phone = db.Column(db.String(11), unique=True, nullable=False)
     role = db.Column(db.String(16), default='writer', nullable=False)  # writer / admin
     is_active = db.Column(db.Boolean, default=True, nullable=False)
